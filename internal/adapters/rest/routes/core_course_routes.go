@@ -20,6 +20,7 @@ type myCourseInstructor struct {
 }
 
 type myCourseSemester struct {
+	ID   string `json:"id"`
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
@@ -105,6 +106,17 @@ func NewCoreCourseRoute(
 		})
 	})
 
+	router.Get("/my-courses/semesters", func(c fiber.Ctx) error {
+		user := c.Locals("user").(*models.User)
+
+		semesters, err := courseService.GetSemestersForStudent(c.RequestCtx(), user.ID)
+		if err != nil {
+			return err
+		}
+
+		return c.JSON(fiber.Map{"data": semesters})
+	})
+
 	router.Get("/my-courses", func(c fiber.Ctx) error {
 		user := c.Locals("user").(*models.User)
 		pageQuery := c.Query("page", "1")
@@ -113,6 +125,7 @@ func NewCoreCourseRoute(
 		sortBy := c.Query("sort_by", "name")
 		sortOrder := c.Query("sort_order", "asc")
 		show := c.Query("show", "active")
+		semesterID := c.Query("semester_id", "")
 
 		page, err := strconv.Atoi(pageQuery)
 		if err != nil {
@@ -124,12 +137,12 @@ func NewCoreCourseRoute(
 			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "Invalid page size"})
 		}
 
-		courses, err := courseService.GetPaginationForStudent(c.RequestCtx(), user.ID, page, pageSize, search, sortBy, sortOrder, show)
+		courses, err := courseService.GetPaginationForStudent(c.RequestCtx(), user.ID, page, pageSize, search, sortBy, sortOrder, show, semesterID)
 		if err != nil {
 			return err
 		}
 
-		count, err := courseService.CountForStudent(c.RequestCtx(), user.ID, search, show)
+		count, err := courseService.CountForStudent(c.RequestCtx(), user.ID, search, show, semesterID)
 		if err != nil {
 			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusInternalServerError, Message: "Error getting courses count"})
 		}
@@ -174,6 +187,7 @@ func NewCoreCourseRoute(
 				resp.Banner = section.Banner
 				resp.SectionName = &section.Name
 				resp.Semester = &myCourseSemester{
+					ID:   section.Semester.ID,
 					Name: section.Semester.Name,
 					Type: string(section.Semester.Type),
 				}

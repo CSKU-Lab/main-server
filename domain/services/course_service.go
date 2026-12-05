@@ -19,8 +19,9 @@ type CourseService interface {
 	GetPagination(ctx context.Context, page int, pageSize int, search string, sortBy string, sortOrder string, show string, visibility string) ([]models.Course, error)
 	Count(ctx context.Context, search string, show string, visibility string) (int, error)
 	GetFeatured(ctx context.Context, limit int) ([]models.Course, error)
-	GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error)
-	CountForStudent(ctx context.Context, studentID string, search string, show string) (int, error)
+	GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string, semesterID string) ([]models.Course, error)
+	CountForStudent(ctx context.Context, studentID string, search string, show string, semesterID string) (int, error)
+	GetSemestersForStudent(ctx context.Context, studentID string) ([]models.Semester, error)
 	GetPaginationForInstructor(ctx context.Context, instructorID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error)
 	CountForInstructor(ctx context.Context, instructorID string, search string, show string) (int, error)
 	UpdateByID(ctx context.Context, ID string, c *requests.UpdateCourse) error
@@ -169,10 +170,10 @@ func (s *courseService) GetFeatured(ctx context.Context, limit int) ([]models.Co
 	return courses, nil
 }
 
-func (s *courseService) GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {
+func (s *courseService) GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string, semesterID string) ([]models.Course, error) {
 	allowedSortFields := map[string]bool{
 		"name":       true,
-		"type":       true,
+		"semester":   true,
 		"created_at": true,
 	}
 	sanitizedSortBy, err := sanitize.SortBy(sortBy, allowedSortFields)
@@ -189,7 +190,11 @@ func (s *courseService) GetPaginationForStudent(ctx context.Context, studentID s
 		return nil, cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "Invalid show value. Must be 'all', 'active', or 'archived'"})
 	}
 
-	courses, err := s.courseRepo.GetPaginationForStudent(ctx, studentID, page, pageSize, search, sanitizedSortBy, sanitizedSortOrder, show)
+	if err := validateSemesterID(semesterID); err != nil {
+		return nil, err
+	}
+
+	courses, err := s.courseRepo.GetPaginationForStudent(ctx, studentID, page, pageSize, search, sanitizedSortBy, sanitizedSortOrder, show, semesterID)
 	if err != nil {
 		return nil, err
 	}
@@ -205,12 +210,32 @@ func (s *courseService) GetPaginationForStudent(ctx context.Context, studentID s
 	return courses, nil
 }
 
-func (s *courseService) CountForStudent(ctx context.Context, studentID string, search string, show string) (int, error) {
+func (s *courseService) CountForStudent(ctx context.Context, studentID string, search string, show string, semesterID string) (int, error) {
 	if show != "all" && show != "active" && show != "archived" {
 		return 0, cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "Invalid show value. Must be 'all', 'active', or 'archived'"})
 	}
 
-	return s.courseRepo.CountForStudent(ctx, studentID, search, show)
+	if err := validateSemesterID(semesterID); err != nil {
+		return 0, err
+	}
+
+	return s.courseRepo.CountForStudent(ctx, studentID, search, show, semesterID)
+}
+
+func (s *courseService) GetSemestersForStudent(ctx context.Context, studentID string) ([]models.Semester, error) {
+	return s.courseRepo.GetSemestersForStudent(ctx, studentID)
+}
+
+// validateSemesterID rejects a semester filter that is not a UUID, so a bad
+// query string yields 400 instead of a Postgres cast error. Empty means "all".
+func validateSemesterID(semesterID string) error {
+	if semesterID == "" {
+		return nil
+	}
+	if _, err := uuid.Parse(semesterID); err != nil {
+		return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "Invalid semester ID"})
+	}
+	return nil
 }
 
 func (s *courseService) GetPaginationForInstructor(ctx context.Context, instructorID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {

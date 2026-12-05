@@ -233,61 +233,106 @@ func (r *sqlxCourseRepository) GetFeatured(ctx context.Context, limit int) ([]mo
 	return courses, nil
 }
 
-func (r *sqlxCourseRepository) GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {
-	var archiveCondition string
+// studentEnrolledCoursesQuery lists everything a student is enrolled in.
+// Public courses remain one card each; private courses get one card per
+// section so that each section-specific link is available to the student.
+// Public rows have no semester, so their semester_* columns are NULL.
+const studentEnrolledCoursesQuery = `
+	SELECT c.id, c.name, c.description, c.banner, c.visibility,
+		c.is_archived,
+		c.created_at,
+		NULL::uuid AS semester_id,
+		NULL::date AS semester_started_date,
+		NULL::semester_type AS semester_type,
+		(SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id) AS total_students
+	FROM courses c
+	WHERE c.visibility = 'public'
+		AND c.deleted_at IS NULL
+		AND (
+			c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = $2)
+			OR c.id IN (
+				SELECT DISTINCT s.course_id FROM section_students ss
+				JOIN sections s ON ss.section_id = s.id
+				WHERE ss.student_id = $2 AND ss.is_deleted = false AND s.is_deleted = false
+			)
+		)
+
+	UNION ALL
+
+	SELECT s.id, c.name, c.description, s.banner, c.visibility,
+		c.is_archived,
+		s.created_at,
+		s.semester_id,
+		sem.started_date AS semester_started_date,
+		sem.type AS semester_type,
+		(SELECT COUNT(DISTINCT ss_all.student_id)
+		 FROM section_students ss_all
+		 JOIN sections s_all ON ss_all.section_id = s_all.id
+		 WHERE s_all.course_id = c.id AND s_all.is_deleted = false AND ss_all.is_deleted = false) AS total_students
+	FROM courses c
+	JOIN sections s ON s.course_id = c.id AND s.is_deleted = false
+	JOIN section_students ss ON ss.section_id = s.id AND ss.student_id = $2 AND ss.is_deleted = false
+	LEFT JOIN semesters sem ON sem.id = s.semester_id
+	WHERE c.visibility = 'private' AND c.deleted_at IS NULL
+`
+
+// studentCourseFilters builds the WHERE clause shared by the student list and
+// count queries. args must already hold $1 (search) and $2 (student ID) plus
+// any other positional args; the semester arg is appended when set.
+func studentCourseFilters(show string, semesterID string, args []any) (string, []any) {
+	where := "WHERE LOWER(name) ILIKE $1"
 	switch show {
 	case "active":
-		archiveCondition = "AND is_archived = false"
+		where += " AND is_archived = false"
 	case "archived":
-		archiveCondition = "AND is_archived = true"
+		where += " AND is_archived = true"
 	}
 
+	if semesterID != "" {
+		args = append(args, semesterID)
+		where += fmt.Sprintf(" AND semester_id = $%d::uuid", len(args))
+	}
+
+	return where, args
+}
+
+// studentCourseOrderBy turns an already-sanitized sort field and order into
+// an ORDER BY clause. Every branch ends with id so that rows sharing a sort
+// value (e.g. sections of the same course when sorting by name) keep a stable
+// order across pages.
+func studentCourseOrderBy(sortBy string, sortOrder string) string {
+	if sortBy == "semester" {
+		// Newest semester first for DESC; courses without a semester (public
+		// courses) always come last.
+		return fmt.Sprintf(
+			"ORDER BY semester_started_date %[1]s NULLS LAST, semester_type %[1]s NULLS LAST, name ASC, id",
+			sortOrder,
+		)
+	}
+
+	return fmt.Sprintf(
+		"ORDER BY %s %s, semester_started_date DESC NULLS LAST, id",
+		sortBy, sortOrder,
+	)
+}
+
+func (r *sqlxCourseRepository) GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string, semesterID string) ([]models.Course, error) {
+	where, args := studentCourseFilters(show, semesterID, []any{"%" + search + "%", studentID, (page - 1) * pageSize, pageSize})
+
 	query := fmt.Sprintf(`
-		-- Public courses remain one card each; private courses get one card per
-		-- section so that each section-specific link is available to the student.
 		SELECT id, name, description, banner, visibility, total_students, created_at
-		FROM (
-			SELECT c.id, c.name, c.description, c.banner, c.visibility,
-				c.is_archived,
-				c.created_at,
-				(SELECT COUNT(*) FROM course_enrollments WHERE course_id = c.id) AS total_students
-			FROM courses c
-			WHERE c.visibility = 'public'
-				AND c.deleted_at IS NULL
-				AND (
-					c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = $2)
-					OR c.id IN (
-						SELECT DISTINCT s.course_id FROM section_students ss
-						JOIN sections s ON ss.section_id = s.id
-						WHERE ss.student_id = $2 AND s.is_deleted = false
-					)
-				)
-
-			UNION ALL
-
-			SELECT s.id, c.name, c.description, s.banner, c.visibility,
-				c.is_archived,
-				s.created_at,
-				(SELECT COUNT(DISTINCT ss_all.student_id)
-				 FROM section_students ss_all
-				 JOIN sections s_all ON ss_all.section_id = s_all.id
-				 WHERE s_all.course_id = c.id AND s_all.is_deleted = false) AS total_students
-			FROM courses c
-			JOIN sections s ON s.course_id = c.id AND s.is_deleted = false
-			JOIN section_students ss ON ss.section_id = s.id AND ss.student_id = $2
-			WHERE c.visibility = 'private' AND c.deleted_at IS NULL
-		) enrolled_courses
-		WHERE LOWER(name) ILIKE $1
+		FROM (%s) enrolled_courses
 		%s
-		ORDER BY %s %s
+		%s
 		OFFSET $3
 		LIMIT $4
-	`, archiveCondition, sortBy, sortOrder)
+	`, studentEnrolledCoursesQuery, where, studentCourseOrderBy(sortBy, sortOrder))
 
-	rows, err := r.db.QueryxContext(ctx, query, "%"+search+"%", studentID, (page-1)*pageSize, pageSize)
+	rows, err := r.db.QueryxContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 
 	courses := []models.Course{}
 	for rows.Next() {
@@ -306,51 +351,63 @@ func (r *sqlxCourseRepository) GetPaginationForStudent(ctx context.Context, stud
 		})
 	}
 
-	return courses, nil
+	return courses, rows.Err()
 }
 
-func (r *sqlxCourseRepository) CountForStudent(ctx context.Context, studentID string, search string, show string) (int, error) {
-	var archiveCondition string
-	switch show {
-	case "active":
-		archiveCondition = "AND is_archived = false"
-	case "archived":
-		archiveCondition = "AND is_archived = true"
-	}
+func (r *sqlxCourseRepository) CountForStudent(ctx context.Context, studentID string, search string, show string, semesterID string) (int, error) {
+	where, args := studentCourseFilters(show, semesterID, []any{"%" + search + "%", studentID})
 
 	query := fmt.Sprintf(`
 		SELECT COUNT(*)
-		FROM (
-			SELECT c.id, c.name, c.is_archived
-			FROM courses c
-			WHERE c.visibility = 'public'
-				AND c.deleted_at IS NULL
-				AND (
-					c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = $2)
-					OR c.id IN (
-						SELECT DISTINCT s.course_id FROM section_students ss
-						JOIN sections s ON ss.section_id = s.id
-						WHERE ss.student_id = $2 AND s.is_deleted = false
-					)
-				)
-			UNION ALL
-			SELECT s.id, c.name, c.is_archived
-			FROM courses c
-			JOIN sections s ON s.course_id = c.id AND s.is_deleted = false
-			JOIN section_students ss ON ss.section_id = s.id AND ss.student_id = $2
-			WHERE c.visibility = 'private' AND c.deleted_at IS NULL
-		) enrolled_courses
-		WHERE LOWER(name) ILIKE $1
+		FROM (%s) enrolled_courses
 		%s
-	`, archiveCondition)
+	`, studentEnrolledCoursesQuery, where)
 
 	var count int
-	err := r.db.QueryRowxContext(ctx, query, "%"+search+"%", studentID).Scan(&count)
+	err := r.db.QueryRowxContext(ctx, query, args...).Scan(&count)
 	if err != nil {
 		return 0, err
 	}
 
 	return count, nil
+}
+
+type studentSemester struct {
+	ID          string    `db:"id"`
+	Name        string    `db:"name"`
+	Type        string    `db:"type"`
+	StartedDate time.Time `db:"started_date"`
+}
+
+// GetSemestersForStudent returns the semesters of the sections a student is
+// enrolled in, newest first. It feeds the semester filter on "My Courses".
+func (r *sqlxCourseRepository) GetSemestersForStudent(ctx context.Context, studentID string) ([]models.Semester, error) {
+	query := `
+		SELECT DISTINCT sem.id, sem.name, sem.type, sem.started_date
+		FROM section_students ss
+		JOIN sections s ON s.id = ss.section_id AND s.is_deleted = false
+		JOIN courses c ON c.id = s.course_id AND c.visibility = 'private' AND c.deleted_at IS NULL
+		JOIN semesters sem ON sem.id = s.semester_id
+		WHERE ss.student_id = $1 AND ss.is_deleted = false
+		ORDER BY sem.started_date DESC, sem.type DESC
+	`
+
+	var rows []studentSemester
+	if err := r.db.SelectContext(ctx, &rows, query, studentID); err != nil {
+		return nil, err
+	}
+
+	semesters := make([]models.Semester, 0, len(rows))
+	for _, row := range rows {
+		semesters = append(semesters, models.Semester{
+			ID:        row.ID,
+			Name:      row.Name,
+			Type:      models.SemesterType(row.Type),
+			StartDate: row.StartedDate,
+		})
+	}
+
+	return semesters, nil
 }
 
 func (r *sqlxCourseRepository) GetPaginationForInstructor(ctx context.Context, instructorID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {
