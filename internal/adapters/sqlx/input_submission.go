@@ -29,15 +29,15 @@ func (r *inputSubmissionRepo) Create(ctx context.Context, payload *repositories.
 	return err
 }
 
-func (r *inputSubmissionRepo) GetLatest(ctx context.Context, userID, nodeID, documentMaterialID, labID string) (*models.InputSubmission, error) {
+func (r *inputSubmissionRepo) GetLatest(ctx context.Context, userID, nodeID, documentMaterialID, labID, sectionID string) (*models.InputSubmission, error) {
 	var rec models.InputSubmission
 	err := r.db.GetContext(ctx, &rec, `
 		SELECT id, user_id, node_id, document_material_id, lab_id, section_id, value, passed, score, graded, created_at
 		FROM input_submissions
-		WHERE user_id = $1 AND node_id = $2 AND document_material_id = $3 AND lab_id = $4
+		WHERE user_id = $1 AND node_id = $2 AND document_material_id = $3 AND lab_id = $4 AND section_id = $5
 		ORDER BY created_at DESC
 		LIMIT 1
-	`, userID, nodeID, documentMaterialID, labID)
+	`, userID, nodeID, documentMaterialID, labID, sectionID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -66,11 +66,11 @@ func (r *inputSubmissionRepo) GetByID(ctx context.Context, id string) (*models.I
 func (r *inputSubmissionRepo) ListByMaterial(ctx context.Context, documentMaterialID string) ([]models.InputSubmission, error) {
 	var recs []models.InputSubmission
 	err := r.db.SelectContext(ctx, &recs, `
-		SELECT DISTINCT ON (user_id, node_id)
+		SELECT DISTINCT ON (user_id, section_id, node_id)
 			id, user_id, node_id, document_material_id, lab_id, section_id, value, passed, score, graded, created_at
 		FROM input_submissions
 		WHERE document_material_id = $1
-		ORDER BY user_id, node_id, created_at DESC
+		ORDER BY user_id, section_id, node_id, created_at DESC
 	`, documentMaterialID)
 	if err != nil {
 		return nil, err

@@ -1163,7 +1163,6 @@ table "input_submissions" {
   }
   column "section_id" {
     type = uuid
-    null = true
   }
   column "value" {
     type = text
