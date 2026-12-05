@@ -1,3 +1,10 @@
+## [0.41.2](https://github.com/CSKU-Lab/main-server/compare/v0.41.1...v0.41.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **input-submissions:** scope latest answer by section and require section_id ([#43](https://github.com/CSKU-Lab/main-server/issues/43)) ([6f09d73](https://github.com/CSKU-Lab/main-server/commit/6f09d73bc8f4048daedf2f0df1d0368bbbbe8054))
+
 ## [0.41.1](https://github.com/CSKU-Lab/main-server/compare/v0.41.0...v0.41.1) (2026-10-19)
 
 
