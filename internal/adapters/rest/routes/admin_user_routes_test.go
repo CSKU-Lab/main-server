@@ -77,6 +77,22 @@ func (m *mockUserServiceForAdminRoutes) DeleteMany(ctx context.Context, IDs []st
 	return nil
 }
 
+func (m *mockUserServiceForAdminRoutes) GetAuthProviders(ctx context.Context, userID string) ([]models.AuthProvider, error) {
+	return nil, nil
+}
+
+func (m *mockUserServiceForAdminRoutes) HasAuthProvider(ctx context.Context, userID string, provider models.AuthProvider) (bool, error) {
+	return false, nil
+}
+
+func (m *mockUserServiceForAdminRoutes) AddAuthProvider(ctx context.Context, userID string, provider models.AuthProvider, password *string) error {
+	return nil
+}
+
+func (m *mockUserServiceForAdminRoutes) RemoveAuthProvider(ctx context.Context, userID string, provider models.AuthProvider) error {
+	return nil
+}
+
 // setupAdminUserTestApp creates a test app with admin user routes (with non-admin user)
 func setupAdminUserTestApp() (*fiber.App, services.UserService) {
 	app := fiber.New(fiber.Config{

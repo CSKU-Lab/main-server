@@ -10,7 +10,9 @@ import (
 	"github.com/CSKU-Lab/main-server/internal/requests"
 )
 
-func TestApplyLabSectionScheduleRejectsDatesForReadonly(t *testing.T) {
+// Since CS-208, switching to readonly auto-clears a conflicting opened_at
+// instead of rejecting the request with 400.
+func TestApplyLabSectionScheduleClearsOpenedAtForReadonly(t *testing.T) {
 	service := &labSectionService{}
 	status := "readonly"
 	openedAt := time.Now().Add(1 * time.Hour)
@@ -20,12 +22,11 @@ func TestApplyLabSectionScheduleRejectsDatesForReadonly(t *testing.T) {
 	}
 
 	err := service.applyLabSectionSchedule(req, &models.LabSection{Status: "readonly"})
-	if err == nil {
-		t.Fatal("expected error for readonly status with dates")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	var csErr *cserrors.Error
-	if !errors.As(err, &csErr) {
-		t.Fatalf("expected cserrors.Error, got %T", err)
+	if req.OpenedAt != nil {
+		t.Fatalf("expected opened_at to be cleared for readonly status, got %v", req.OpenedAt)
 	}
 }
 

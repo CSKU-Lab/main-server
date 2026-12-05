@@ -177,9 +177,9 @@ func (dl *defaultLabService) Create(ctx context.Context, req *requests.SetDefaul
 	err = dl.uowRepo.Execute(ctx, func(u repositories.UoWInstance) error {
 		defaultValue := true
 		err = u.Lab().UpdateByID(ctx, req.LabID, &requests.BaseUpdateLab{
-			lab.DisplayName,
-			lab.CourseID,
-			&defaultValue,
+			DisplayName: lab.DisplayName,
+			CourseID:    lab.CourseID,
+			IsDefault:   &defaultValue,
 		})
 		if err != nil {
 			return err

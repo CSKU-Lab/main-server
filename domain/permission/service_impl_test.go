@@ -90,9 +90,9 @@ func (m *mockUserRepo) Delete(ctx context.Context, ID string) error {
 	return args.Error(0)
 }
 
-func (m *mockUserRepo) Upsert(ctx context.Context, user repositories.CreateMultiTypeUser) error {
+func (m *mockUserRepo) Upsert(ctx context.Context, user repositories.CreateMultiTypeUser) (string, error) {
 	args := m.Called(ctx, user)
-	return args.Error(0)
+	return args.String(0), args.Error(1)
 }
 
 func (m *mockUserRepo) DeleteMany(ctx context.Context, IDs []string) error {
@@ -117,16 +117,58 @@ func (m *mockCourseRepo) GetByID(ctx context.Context, ID string) (*models.Course
 	return args.Get(0).(*models.Course), args.Error(1)
 }
 
-func (m *mockCourseRepo) GetPagination(ctx context.Context, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {
-	args := m.Called(ctx, page, pageSize, search, sortBy, sortOrder, show)
+func (m *mockCourseRepo) GetPagination(ctx context.Context, page int, pageSize int, search string, sortBy string, sortOrder string, show string, visibility string) ([]models.Course, error) {
+	args := m.Called(ctx, page, pageSize, search, sortBy, sortOrder, show, visibility)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]models.Course), args.Error(1)
 }
 
-func (m *mockCourseRepo) Count(ctx context.Context, search string, show string) (int, error) {
-	args := m.Called(ctx, search, show)
+func (m *mockCourseRepo) Count(ctx context.Context, search string, show string, visibility string) (int, error) {
+	args := m.Called(ctx, search, show, visibility)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *mockCourseRepo) GetFeatured(ctx context.Context, limit int) ([]models.Course, error) {
+	args := m.Called(ctx, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]models.Course), args.Error(1)
+}
+
+func (m *mockCourseRepo) GetPaginationForStudent(ctx context.Context, studentID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string, semesterID string) ([]models.Course, error) {
+	args := m.Called(ctx, studentID, page, pageSize, search, sortBy, sortOrder, show, semesterID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]models.Course), args.Error(1)
+}
+
+func (m *mockCourseRepo) CountForStudent(ctx context.Context, studentID string, search string, show string, semesterID string) (int, error) {
+	args := m.Called(ctx, studentID, search, show, semesterID)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *mockCourseRepo) GetSemestersForStudent(ctx context.Context, studentID string) ([]models.Semester, error) {
+	args := m.Called(ctx, studentID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]models.Semester), args.Error(1)
+}
+
+func (m *mockCourseRepo) GetPaginationForInstructor(ctx context.Context, instructorID string, page int, pageSize int, search string, sortBy string, sortOrder string, show string) ([]models.Course, error) {
+	args := m.Called(ctx, instructorID, page, pageSize, search, sortBy, sortOrder, show)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]models.Course), args.Error(1)
+}
+
+func (m *mockCourseRepo) CountForInstructor(ctx context.Context, instructorID string, search string, show string) (int, error) {
+	args := m.Called(ctx, instructorID, search, show)
 	return args.Int(0), args.Error(1)
 }
 
@@ -322,6 +364,27 @@ func (m *mockSubmissionRepo) Get(ctx context.Context, id string) (*repositories.
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*repositories.Submission), args.Error(1)
+}
+
+func (m *mockSubmissionRepo) GetByIDs(ctx context.Context, ids []string) ([]repositories.Submission, error) {
+	args := m.Called(ctx, ids)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]repositories.Submission), args.Error(1)
+}
+
+func (m *mockSubmissionRepo) Delete(ctx context.Context, id string) error {
+	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *mockSubmissionRepo) GetLatestScoresBySection(ctx context.Context, sectionID string) ([]models.RawSubmission, error) {
+	args := m.Called(ctx, sectionID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]models.RawSubmission), args.Error(1)
 }
 
 func (m *mockSubmissionRepo) GetPagination(ctx context.Context, userID string, materialID string, labID string, sectionID string, page int, pageSize int, sortOrder string) ([]repositories.Submission, error) {
