@@ -11,7 +11,7 @@ type CreateInputSubmissionPayload struct {
 	NodeID             string
 	DocumentMaterialID string
 	LabID              string
-	SectionID          *string
+	SectionID          string
 	Value              string
 	Passed             bool
 	Score              int
@@ -20,12 +20,12 @@ type CreateInputSubmissionPayload struct {
 
 type InputSubmissionRepository interface {
 	Create(ctx context.Context, payload *CreateInputSubmissionPayload) error
-	// GetLatest returns the most recent submission for the given user/node/material/lab.
+	// GetLatest returns the most recent submission for the given user/node/material/lab/section.
 	// Returns (nil, nil) when there is no prior submission.
-	GetLatest(ctx context.Context, userID, nodeID, documentMaterialID, labID string) (*models.InputSubmission, error)
+	GetLatest(ctx context.Context, userID, nodeID, documentMaterialID, labID, sectionID string) (*models.InputSubmission, error)
 	// GetByID returns a single submission, or (nil, nil) when it does not exist.
 	GetByID(ctx context.Context, id string) (*models.InputSubmission, error)
-	// ListByMaterial returns the latest submission per (user_id, node_id) for a material.
+	// ListByMaterial returns the latest submission per (user_id, section_id, node_id) for a material.
 	ListByMaterial(ctx context.Context, documentMaterialID string) ([]models.InputSubmission, error)
 	// ListLatestByMaterialSectionLab returns the latest submission per (user_id, node_id)
 	// for a document material scoped to one section and lab.

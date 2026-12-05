@@ -10,11 +10,11 @@ import (
 )
 
 type submitInputRequest struct {
-	NodeID             string  `json:"node_id"`
-	DocumentMaterialID string  `json:"document_material_id"`
-	LabID              string  `json:"lab_id"`
-	SectionID          *string `json:"section_id"`
-	Value              string  `json:"value"`
+	NodeID             string `json:"node_id"`
+	DocumentMaterialID string `json:"document_material_id"`
+	LabID              string `json:"lab_id"`
+	SectionID          string `json:"section_id"`
+	Value              string `json:"value"`
 }
 
 func NewCoreInputRoutes(router fiber.Router, service services.InputSubmissionService, labSectionService services.LabSectionService) {
@@ -27,13 +27,11 @@ func NewCoreInputRoutes(router fiber.Router, service services.InputSubmissionSer
 		if err := c.Bind().JSON(&req); err != nil {
 			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "Invalid request body"})
 		}
-		if req.NodeID == "" || req.DocumentMaterialID == "" || req.LabID == "" {
-			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "node_id, document_material_id and lab_id are required"})
+		if req.NodeID == "" || req.DocumentMaterialID == "" || req.LabID == "" || req.SectionID == "" {
+			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "node_id, document_material_id, lab_id and section_id are required"})
 		}
-		if req.SectionID != nil {
-			if err := requireLabAccess(c.RequestCtx(), labSectionService, req.LabID, *req.SectionID, true); err != nil {
-				return err
-			}
+		if err := requireLabAccess(c.RequestCtx(), labSectionService, req.LabID, req.SectionID, true); err != nil {
+			return err
 		}
 
 		result, err := service.SubmitInputAnswer(c.RequestCtx(), &services.SubmitInputAnswerInput{
@@ -57,12 +55,16 @@ func NewCoreInputRoutes(router fiber.Router, service services.InputSubmissionSer
 		nodeID := c.Query("node_id", "")
 		documentMaterialID := c.Query("document_material_id", "")
 		labID := c.Query("lab_id", "")
+		sectionID := c.Query("section_id", "")
 
-		if nodeID == "" || documentMaterialID == "" || labID == "" {
-			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "node_id, document_material_id and lab_id are required"})
+		if nodeID == "" || documentMaterialID == "" || labID == "" || sectionID == "" {
+			return cserrors.New(&cserrors.Option{HttpStatus: http.StatusBadRequest, Message: "node_id, document_material_id, lab_id and section_id are required"})
+		}
+		if err := requireLabAccess(c.RequestCtx(), labSectionService, labID, sectionID, false); err != nil {
+			return err
 		}
 
-		result, err := service.GetMyLatestResult(c.RequestCtx(), user.ID, nodeID, documentMaterialID, labID)
+		result, err := service.GetMyLatestResult(c.RequestCtx(), user.ID, nodeID, documentMaterialID, labID, sectionID)
 		if err != nil {
 			return err
 		}

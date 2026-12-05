@@ -18,7 +18,7 @@ type SubmitInputAnswerInput struct {
 	NodeID             string
 	DocumentMaterialID string
 	LabID              string
-	SectionID          *string
+	SectionID          string
 	Value              string
 }
 
@@ -45,6 +45,7 @@ type InputResult struct {
 type InputSubmissionResult struct {
 	ID        string    `json:"id"`
 	UserID    string    `json:"user_id"`
+	SectionID string    `json:"section_id"`
 	NodeID    string    `json:"node_id"`
 	Value     string    `json:"value"`
 	Passed    bool      `json:"passed"`
@@ -64,7 +65,7 @@ type RegradeResult struct {
 
 type InputSubmissionService interface {
 	SubmitInputAnswer(ctx context.Context, input *SubmitInputAnswerInput) (*SubmitInputAnswerResult, error)
-	GetMyLatestResult(ctx context.Context, userID, nodeID, documentMaterialID, labID string) (*InputResult, error)
+	GetMyLatestResult(ctx context.Context, userID, nodeID, documentMaterialID, labID, sectionID string) (*InputResult, error)
 	ListByMaterial(ctx context.Context, documentMaterialID string) ([]InputSubmissionResult, error)
 	// GradeManualInput sets an instructor-assigned score on a manual-mode submission.
 	GradeManualInput(ctx context.Context, input *GradeInputInput) error
@@ -294,8 +295,8 @@ func (s *inputSubmissionService) matchValue(pattern, value string, caseInsensiti
 	return re.MatchString(value)
 }
 
-func (s *inputSubmissionService) GetMyLatestResult(ctx context.Context, userID, nodeID, documentMaterialID, labID string) (*InputResult, error) {
-	sub, err := s.repo.GetLatest(ctx, userID, nodeID, documentMaterialID, labID)
+func (s *inputSubmissionService) GetMyLatestResult(ctx context.Context, userID, nodeID, documentMaterialID, labID, sectionID string) (*InputResult, error) {
+	sub, err := s.repo.GetLatest(ctx, userID, nodeID, documentMaterialID, labID, sectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -321,6 +322,7 @@ func (s *inputSubmissionService) ListByMaterial(ctx context.Context, documentMat
 		results = append(results, InputSubmissionResult{
 			ID:        sub.ID,
 			UserID:    sub.UserID,
+			SectionID: sub.SectionID,
 			NodeID:    sub.NodeID,
 			Value:     sub.Value,
 			Passed:    sub.Passed,
