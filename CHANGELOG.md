@@ -1,3 +1,10 @@
+# [0.42.0](https://github.com/CSKU-Lab/main-server/compare/v0.41.2...v0.42.0) (2026-12-05)
+
+
+### Features
+
+* **my-courses:** sort and filter by semester ([8d3d310](https://github.com/CSKU-Lab/main-server/commit/8d3d310c5bac6d5bb63d09a0ee5cd11ded5478e4))
+
 ## [0.41.2](https://github.com/CSKU-Lab/main-server/compare/v0.41.1...v0.41.2) (2026-12-05)
 
 
